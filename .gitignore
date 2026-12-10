@@ -1,0 +1,29 @@
+# Maven build output
+target/
+
+# IDE settings
+.idea/
+.vscode/
+*.iml
+
+# Local environment files; keep the sanitized template shareable
+.env
+.env.*
+!.env.example
+
+# Local Spring configuration
+application-local.*
+*.local.properties
+*.local.yml
+*.local.yaml
+
+# Private keys and local certificates
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+
+# OS metadata
+.DS_Store
+Thumbs.db
