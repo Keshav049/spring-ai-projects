@@ -12,9 +12,12 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -34,13 +37,21 @@ public class KnowledgeController {
     }
 
     @PostMapping("/documents")
-    public DocumentResponse addDocument(@Valid @RequestBody CreateDocumentRequest request) {
-        return documentService.add(request);
+    public ResponseEntity<DocumentResponse> addDocument(@Valid @RequestBody CreateDocumentRequest request) {
+        DocumentResponse document = documentService.add(request);
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/api/knowledge/documents/{id}")
+                .buildAndExpand(document.id())
+                .toUri();
+        return ResponseEntity.created(location).body(document);
     }
 
     @GetMapping("/documents")
-    public List<DocumentResponse> listDocuments() {
-        return documentService.list();
+    public List<DocumentResponse> listDocuments(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size
+    ) {
+        return documentService.list(page, size);
     }
 
     @GetMapping("/documents/{id}")
@@ -49,8 +60,9 @@ public class KnowledgeController {
     }
 
     @DeleteMapping("/documents/{id}")
-    public void deleteDocument(@PathVariable String id) {
+    public ResponseEntity<Void> deleteDocument(@PathVariable String id) {
         documentService.delete(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/search")

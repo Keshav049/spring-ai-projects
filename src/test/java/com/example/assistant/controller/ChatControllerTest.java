@@ -1,11 +1,14 @@
 package com.example.assistant.controller;
 
+import com.example.assistant.security.ApiSecurityErrorHandler;
+import com.example.assistant.security.SourceSecurityConfiguration;
 import com.example.assistant.service.ChatService;
 import com.example.assistant.dto.ChatMessagesRequest.ChatMessage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ChatController.class)
+@Import({SourceSecurityConfiguration.class, ApiSecurityErrorHandler.class})
 class ChatControllerTest {
 
     @Autowired
@@ -52,6 +56,8 @@ class ChatControllerTest {
                                 ]}
                                 """))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.path").value("/api/chat"))
                 .andExpect(jsonPath("$.fieldErrors['messages[1].message']").exists());
     }
 
@@ -108,6 +114,8 @@ class ChatControllerTest {
         mockMvc.perform(get("/api/unknown"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.path").value("/api/unknown"))
                 .andExpect(jsonPath("$.message").value("The requested resource was not found"));
     }
 
@@ -117,8 +125,24 @@ class ChatControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{"))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("MALFORMED_REQUEST"))
+                .andExpect(jsonPath("$.path").value("/api/chat"))
                 .andExpect(jsonPath("$.message").value(
                         "Request body is missing or contains invalid JSON"
                 ));
+    }
+
+    @Test
+    void rejectsTooManyChatMessages() throws Exception {
+        String messages = java.util.stream.IntStream.range(0, 21)
+                .mapToObj(index -> "{\"role\":\"user\",\"message\":\"message-" + index + "\"}")
+                .collect(java.util.stream.Collectors.joining(","));
+
+        mockMvc.perform(post("/api/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"messages\":[" + messages + "]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors.messages").exists());
     }
 }

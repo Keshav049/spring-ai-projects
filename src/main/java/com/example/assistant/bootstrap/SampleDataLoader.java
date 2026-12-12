@@ -16,6 +16,9 @@ public class SampleDataLoader implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        if (documentService.count() > 0) {
+            return;
+        }
         documentService.add(new CreateDocumentRequest(
                 "Spring Boot service health",
                 "Spring Boot Actuator provides production-ready monitoring endpoints. " +

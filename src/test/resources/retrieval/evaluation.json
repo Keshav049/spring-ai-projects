@@ -1,0 +1,77 @@
+{
+  "notice": "All text below is synthetic retrieval-test content, is not official information, and must not be used to answer public-service questions.",
+  "documents": [
+    {
+      "key": "office",
+      "title": "Synthetic fixture: office schedule",
+      "jurisdiction": "IN-MH",
+      "heading": "Office schedule",
+      "text": "Synthetic evaluation text only baselinefixturetoken. The office schedule lists office hours and opening hours. कार्यालय समय के बारे में केवल परीक्षण वाक्य।"
+    },
+    {
+      "key": "identity",
+      "title": "Synthetic fixture: identity phrase",
+      "jurisdiction": "IN",
+      "heading": "Identity phrase",
+      "text": "Synthetic evaluation text only baselinefixturetoken. Identity proof appears here as a search phrase and not as government guidance. पहचान प्रमाण के बारे में केवल परीक्षण वाक्य।"
+    },
+    {
+      "key": "support",
+      "title": "Synthetic fixture: help contact phrase",
+      "jurisdiction": "IN-MH",
+      "heading": "Help contact phrase",
+      "text": "Synthetic evaluation text only baselinefixturetoken. Help desk contact details and email contact are included as retrieval terms. सहाय्य केंद्र संपर्क माहिती हा केवळ चाचणी मजकूर आहे। सहायता केंद्र संपर्क जानकारी केवल परीक्षण वाक्य है।"
+    },
+    {
+      "key": "identity-confuser",
+      "title": "Synthetic fixture: identity ordering confuser",
+      "jurisdiction": "IN",
+      "heading": "Identity ordering confuser",
+      "text": "Synthetic evaluation text only baselinefixturetoken. Proof and identity appear separately in this phrase-confusion fixture, not as official information."
+    }
+  ],
+  "queries": [
+    {
+      "key": "english-exact",
+      "language": "en",
+      "query": "baselinefixturetoken office schedule office hours",
+      "relevantDocuments": ["office"],
+      "answerable": true
+    },
+    {
+      "key": "english-phrase",
+      "language": "en",
+      "query": "baselinefixturetoken \"identity proof\"",
+      "relevantDocuments": ["identity"],
+      "answerable": true
+    },
+    {
+      "key": "english-paraphrase",
+      "language": "en",
+      "query": "baselinefixturetoken office opening hours",
+      "relevantDocuments": ["office"],
+      "answerable": true
+    },
+    {
+      "key": "marathi",
+      "language": "mr",
+      "query": "baselinefixturetoken सहाय्य केंद्र संपर्क माहिती",
+      "relevantDocuments": ["support"],
+      "answerable": true
+    },
+    {
+      "key": "hindi",
+      "language": "hi",
+      "query": "baselinefixturetoken सहायता केंद्र संपर्क जानकारी",
+      "relevantDocuments": ["support"],
+      "answerable": true
+    },
+    {
+      "key": "unanswerable",
+      "language": "en",
+      "query": "unanswerablefixturetoken intergalactic quantum nebula",
+      "relevantDocuments": [],
+      "answerable": false
+    }
+  ]
+}

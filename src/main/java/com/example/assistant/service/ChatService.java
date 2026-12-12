@@ -1,10 +1,8 @@
 package com.example.assistant.service;
 
 import com.example.assistant.dto.ChatMessagesRequest.ChatMessage;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.client.ChatClient;
+import com.example.assistant.ai.ChatCompletionService;
+import com.example.assistant.ai.ChatCompletionService.Role;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -12,30 +10,21 @@ import java.util.List;
 @Service
 public class ChatService {
 
-    private final ChatClient chatClient;
+    private final ChatCompletionService chatCompletionService;
 
-    public ChatService(ChatClient chatClient) {
-        this.chatClient = chatClient;
+    public ChatService(ChatCompletionService chatCompletionService) {
+        this.chatCompletionService = chatCompletionService;
     }
 
     public String chat(List<ChatMessage> messages) {
-        List<Message> promptMessages = messages.stream()
+        List<ChatCompletionService.ChatMessage> promptMessages = messages.stream()
                 .map(message -> switch (message.role()) {
-                    case "system" -> (Message) new SystemMessage(message.message());
-                    case "user" -> new UserMessage(message.message());
-                    default -> throw new IllegalArgumentException("Unsupported chat role: " + message.role());
+                    case "system" -> new ChatCompletionService.ChatMessage(Role.SYSTEM, message.message());
+                    case "user" -> new ChatCompletionService.ChatMessage(Role.USER, message.message());
+                    default -> throw new IllegalArgumentException("Unsupported chat role");
                 })
                 .toList();
 
-        String reply = chatClient.prompt()
-                .messages(promptMessages)
-                .call()
-                .content();
-
-        if (reply == null || reply.isBlank()) {
-            throw new IllegalStateException("The model returned an empty response");
-        }
-
-        return reply.trim();
+        return chatCompletionService.complete(promptMessages);
     }
 }

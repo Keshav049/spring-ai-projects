@@ -9,7 +9,11 @@ public interface KnowledgeDocumentRepository {
 
     KnowledgeDocument save(KnowledgeDocument document);
 
-    List<KnowledgeDocument> findAll();
+    List<KnowledgeDocument> findAll(int page, int size);
+
+    List<KnowledgeDocument> findMatchingTerms(List<String> terms);
+
+    long count();
 
     Optional<KnowledgeDocument> findById(String id);
 

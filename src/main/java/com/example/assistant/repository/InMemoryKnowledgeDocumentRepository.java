@@ -1,15 +1,15 @@
 package com.example.assistant.repository;
 
 import com.example.assistant.model.KnowledgeDocument;
-import org.springframework.stereotype.Repository;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Stream;
 
-@Repository
 public class InMemoryKnowledgeDocumentRepository implements KnowledgeDocumentRepository {
 
     private final ConcurrentMap<String, KnowledgeDocument> documents = new ConcurrentHashMap<>();
@@ -21,10 +21,34 @@ public class InMemoryKnowledgeDocumentRepository implements KnowledgeDocumentRep
     }
 
     @Override
-    public List<KnowledgeDocument> findAll() {
-        return documents.values().stream()
-                .sorted(Comparator.comparing(KnowledgeDocument::createdAt).reversed())
+    public List<KnowledgeDocument> findAll(int page, int size) {
+        return sortedDocuments()
+                .skip((long) page * size)
+                .limit(size)
                 .toList();
+    }
+
+    @Override
+    public List<KnowledgeDocument> findMatchingTerms(List<String> terms) {
+        if (terms.isEmpty()) {
+            return List.of();
+        }
+        return sortedDocuments()
+                .filter(document -> terms.stream().anyMatch(term ->
+                        (document.title() + " " + document.content())
+                                .toLowerCase(Locale.ROOT)
+                                .contains(term)))
+                .toList();
+    }
+
+    @Override
+    public long count() {
+        return documents.size();
+    }
+
+    private Stream<KnowledgeDocument> sortedDocuments() {
+        return documents.values().stream()
+                .sorted(Comparator.comparing(KnowledgeDocument::createdAt).reversed());
     }
 
     @Override

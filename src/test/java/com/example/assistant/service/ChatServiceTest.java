@@ -1,15 +1,15 @@
 package com.example.assistant.service;
 
-import com.example.assistant.dto.ChatMessagesRequest.ChatMessage;
+import com.example.assistant.ai.ChatCompletionService;
+import com.example.assistant.ai.ChatCompletionService.ChatMessage;
+import com.example.assistant.ai.ChatCompletionService.Role;
+import com.example.assistant.dto.ChatMessagesRequest;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,25 +17,23 @@ import static org.mockito.Mockito.when;
 class ChatServiceTest {
 
     @Test
-    void mapsRequestMessagesToSpringAiInRequestOrder() {
-        ChatClient chatClient = mock(ChatClient.class);
-        ChatClient.ChatClientRequestSpec request = mock(ChatClient.ChatClientRequestSpec.class);
-        ChatClient.CallResponseSpec response = mock(ChatClient.CallResponseSpec.class);
-        when(chatClient.prompt()).thenReturn(request);
-        when(request.messages(org.mockito.ArgumentMatchers.<List<Message>>any())).thenReturn(request);
-        when(request.call()).thenReturn(response);
-        when(response.content()).thenReturn("Spring Boot simplifies Java application development.");
-        ChatService service = new ChatService(chatClient);
+    void mapsRequestMessagesToProviderPortInRequestOrder() {
+        ChatCompletionService completionService = mock(ChatCompletionService.class);
+        when(completionService.complete(List.of(
+                new ChatMessage(Role.SYSTEM, "Explain simply."),
+                new ChatMessage(Role.USER, "What is Spring Boot?")
+        ))).thenReturn("Spring Boot simplifies Java application development.");
+        ChatService service = new ChatService(completionService);
 
         String answer = service.chat(List.of(
-                new ChatMessage("system", "Explain simply."),
-                new ChatMessage("user", "What is Spring Boot?")
+                new ChatMessagesRequest.ChatMessage("system", "Explain simply."),
+                new ChatMessagesRequest.ChatMessage("user", "What is Spring Boot?")
         ));
 
         assertThat(answer).isEqualTo("Spring Boot simplifies Java application development.");
-        verify(request).messages(List.of(
-                new SystemMessage("Explain simply."),
-                new UserMessage("What is Spring Boot?")
-        ));
+        verify(completionService).complete(argThat(messages -> messages.equals(List.of(
+                new ChatMessage(Role.SYSTEM, "Explain simply."),
+                new ChatMessage(Role.USER, "What is Spring Boot?")
+        ))));
     }
 }

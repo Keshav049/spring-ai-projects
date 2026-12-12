@@ -13,6 +13,7 @@ import java.util.Objects;
 
 public record ChatMessagesRequest(
         @NotEmpty(message = "messages must contain a system message and at least one user message")
+        @Size(max = 20, message = "messages must not contain more than 20 entries")
         List<@NotNull(message = "messages must not contain null entries") @Valid ChatMessage> messages
 ) {
 

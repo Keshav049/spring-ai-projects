@@ -1,16 +1,35 @@
 spring:
   config:
     import: optional:file:.env[.properties]
+  profiles:
+    default: dev
   application:
     name: spring-ai-assistant
   ai:
     google:
       genai:
         api-key: ${GEMINI_API_KEY}
+        embedding:
+          api-key: ${GEMINI_API_KEY}
+          text:
+            options:
+              model: ${APP_EMBEDDING_MODEL:text-multilingual-embedding-002}
+              dimensions: ${APP_EMBEDDING_DIMENSIONS:768}
         chat:
           options:
             model: gemini-3.5-flash-lite
             temperature: 0.2
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: ${app.ingestion.max-file-size}
+      max-request-size: ${app.ingestion.max-request-size}
 
 server:
   port: 8080
@@ -26,5 +45,22 @@ management:
       show-details: never
 
 app:
+  embedding:
+    enabled: ${APP_EMBEDDING_ENABLED:false}
+    model-identifier: ${APP_EMBEDDING_MODEL:text-multilingual-embedding-002}
+    dimensions: ${APP_EMBEDDING_DIMENSIONS:768}
+    default-top-k: 5
+    minimum-similarity: 0.35
   rag:
     max-results: 4
+    minimum-relevance: 0.3
+    max-context-characters: 12000
+    max-response-tokens: 512
+    provider-timeout-millis: 20000
+  ingestion:
+    max-file-size: 10MB
+    max-request-size: 11MB
+    max-document-characters: 1000000
+    chunk-size: 1200
+    chunk-overlap: 150
+    max-pdf-pages: 500

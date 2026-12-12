@@ -21,8 +21,8 @@ class KnowledgeDocumentServiceTest {
     void addsAndListsDocuments() {
         service.add(new CreateDocumentRequest("Spring Boot", "Spring Boot makes Java services easier."));
 
-        assertThat(service.list()).hasSize(1);
-        assertThat(service.list().getFirst().title()).isEqualTo("Spring Boot");
+        assertThat(service.list(0, 50)).hasSize(1);
+        assertThat(service.list(0, 50).getFirst().title()).isEqualTo("Spring Boot");
     }
 
     @Test
@@ -48,7 +48,17 @@ class KnowledgeDocumentServiceTest {
 
         service.delete(id);
 
-        assertThat(service.list()).isEmpty();
+        assertThat(service.list(0, 50)).isEmpty();
+    }
+
+    @Test
+    void listReturnsOnlyRequestedPage() {
+        service.add(new CreateDocumentRequest("First document", "First content"));
+        service.add(new CreateDocumentRequest("Second document", "Second content"));
+
+        assertThat(service.list(0, 1)).hasSize(1);
+        assertThat(service.list(1, 1)).hasSize(1);
+        assertThat(service.count()).isEqualTo(2);
     }
 
     @Test
