@@ -21,3 +21,6 @@ spring:
 app:
   embedding:
     enabled: false
+  privacy:
+    answer-content-retention-days: 30
+    feedback-retention-days: 365

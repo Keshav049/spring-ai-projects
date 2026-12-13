@@ -43,7 +43,8 @@ class CivicDeskChatControllerTest {
     void acceptsValidatedChatRequestAndReturnsStructuredAnswer() throws Exception {
         when(chatService.answer(any())).thenReturn(new CivicDeskChatResponse(
                 "The source describes this process. [E1]", "en", CivicDeskAnswerStatus.ANSWERED,
-                List.of(), null, "request-id", null, 12L, "Claims are not independently verified."
+                List.of(), null, "request-id", null, 12L, "Claims are not independently verified.",
+                "en", "en", "en"
         ));
 
         mockMvc.perform(post("/api/v1/civicdesk/chat")
@@ -53,6 +54,9 @@ class CivicDeskChatControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").value("The source describes this process. [E1]"))
                 .andExpect(jsonPath("$.language").value("en"))
+                .andExpect(jsonPath("$.detectedLanguage").value("en"))
+                .andExpect(jsonPath("$.requestedLanguage").value("en"))
+                .andExpect(jsonPath("$.answerLanguage").value("en"))
                 .andExpect(jsonPath("$.status").value("ANSWERED"))
                 .andExpect(jsonPath("$.requestId").value("request-id"));
 

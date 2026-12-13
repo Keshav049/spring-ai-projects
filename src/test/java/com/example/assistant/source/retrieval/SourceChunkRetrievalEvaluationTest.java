@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -89,6 +90,175 @@ class SourceChunkRetrievalEvaluationTest {
         assertThat(rankedMetrics.recallAtK()).isGreaterThan(0.0);
         assertThat(rankedMetrics.mrr()).isGreaterThan(0.0);
         assertThat(rankedMetrics.noResultRate()).isGreaterThan(0.0);
+    }
+
+    @Test
+    void measuresSyntheticMultilingualRetrievalByQuestionLanguage() throws IOException {
+        EvaluationDataset dataset = objectMapper.readValue(
+                new ClassPathResource("retrieval/civicdesk-multilingual-evaluation.json")
+                        .getInputStream(),
+                EvaluationDataset.class
+        );
+        assertThat(dataset.datasetVersion()).isEqualTo("1.0.0");
+        assertThat(dataset.datasetDescription()).contains("Synthetic", "not official");
+        Map<String, UUID> sourceIds = new HashMap<>();
+        Map<String, UUID> chunkIds = new HashMap<>();
+        for (EvaluationDocument document : dataset.documents()) {
+            UUID sourceId = createPublishedSource(document);
+            sourceIds.put(document.expectedSourceId(), sourceId);
+            var source = sourceDocumentService.getPublic(sourceId);
+            var chunks = chunkRepository.findBySourceDocumentIdAndSourceVersionIdOrderByChunkSequence(
+                    sourceId, source.currentVersionId()
+            );
+            assertThat(chunks).hasSize(1);
+            chunkIds.put(document.expectedRelevantChunkId(), chunks.getFirst().getId());
+        }
+
+        assertThat(dataset.queries()).allSatisfy(evaluationQuery -> {
+            assertThat(evaluationQuery.evaluationNotes()).isNotBlank();
+            assertThat(evaluationQuery.expectedAnswerable()).isEqualTo(evaluationQuery.answerable());
+            assertThat(evaluationQuery.expectedRelevantChunks())
+                    .hasSameSizeAs(evaluationQuery.expectedSourceIds());
+            evaluationQuery.expectedSourceIds()
+                    .forEach(sourceId -> assertThat(sourceIds).containsKey(sourceId));
+            evaluationQuery.expectedRelevantChunks()
+                    .forEach(chunkId -> assertThat(chunkIds).containsKey(chunkId));
+        });
+        Map<String, List<EvaluationQuery>> queriesByLanguage = dataset.queries().stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        EvaluationQuery::language, LinkedHashMap::new, java.util.stream.Collectors.toList()
+                ));
+        Map<String, List<SourceChunkSearchResult>> retrievedByQuery = new HashMap<>();
+        Map<String, Double> latencyByQuery = new HashMap<>();
+        for (EvaluationQuery query : dataset.queries()) {
+            long totalNanos = 0;
+            List<SourceChunkSearchResult> latestResults = List.of();
+            for (int pass = 0; pass < TIMED_PASSES; pass++) {
+                long started = System.nanoTime();
+                latestResults = searchService.search(query.query(), null, null, null, EVALUATION_K);
+                totalNanos += System.nanoTime() - started;
+            }
+            retrievedByQuery.put(query.key(), latestResults);
+            latencyByQuery.put(query.key(), totalNanos / (TIMED_PASSES * 1_000_000.0));
+        }
+
+        for (Map.Entry<String, List<EvaluationQuery>> languageGroup : queriesByLanguage.entrySet()) {
+            int answerable = 0;
+            int noResults = 0;
+            int abstentionTruePositives = 0;
+            int abstentionFalsePositives = 0;
+            int abstentionFalseNegatives = 0;
+            long retrievedChunkCount = 0;
+            long labeledRelevantChunkCount = 0;
+            long relevantRetrievedChunkCount = 0;
+            int crossLanguageQueries = 0;
+            int crossLanguageHits = 0;
+            double recallAtK = 0.0;
+            double precisionAtK = 0.0;
+            double reciprocalRank = 0.0;
+            double totalLatencyMillis = 0.0;
+            for (EvaluationQuery query : languageGroup.getValue()) {
+                List<UUID> actual = retrievedByQuery.get(query.key()).stream()
+                        .map(SourceChunkSearchResult::sourceId).toList();
+                totalLatencyMillis += latencyByQuery.get(query.key());
+                if (actual.isEmpty()) {
+                    noResults++;
+                }
+                boolean predictedAbstention = retrievedByQuery.get(query.key()).isEmpty();
+                boolean expectedAbstention = !query.expectedAnswerable();
+                if (predictedAbstention && expectedAbstention) {
+                    abstentionTruePositives++;
+                } else if (predictedAbstention) {
+                    abstentionFalsePositives++;
+                } else if (expectedAbstention) {
+                    abstentionFalseNegatives++;
+                }
+                List<UUID> actualChunkIds = retrievedByQuery.get(query.key()).stream()
+                        .map(SourceChunkSearchResult::chunkId).toList();
+                Set<UUID> expectedChunkIds = query.expectedRelevantChunks().stream()
+                        .map(chunkIds::get)
+                        .collect(java.util.stream.Collectors.toSet());
+                retrievedChunkCount += actualChunkIds.size();
+                labeledRelevantChunkCount += expectedChunkIds.size();
+                relevantRetrievedChunkCount += actualChunkIds.stream().filter(expectedChunkIds::contains).count();
+                if (!query.answerable()) {
+                    continue;
+                }
+                answerable++;
+                Set<UUID> expected = query.expectedSourceIds().stream()
+                        .map(sourceIds::get)
+                        .collect(java.util.stream.Collectors.toSet());
+                assertThat(expected).doesNotContainNull();
+                long relevantFound = actual.stream().filter(expected::contains).count();
+                if (query.crossLanguage()) {
+                    crossLanguageQueries++;
+                    if (relevantFound > 0) {
+                        crossLanguageHits++;
+                    }
+                }
+
+                recallAtK += relevantFound / (double) expected.size();
+                precisionAtK += relevantFound / (double) EVALUATION_K;
+                for (int rank = 0; rank < actual.size(); rank++) {
+                    if (expected.contains(actual.get(rank))) {
+                        reciprocalRank += 1.0 / (rank + 1);
+                        break;
+                    }
+                }
+            }
+            String recallValue = answerable == 0 ? "n/a"
+                    : String.format(java.util.Locale.ROOT, "%.3f", recallAtK / answerable);
+            String precisionValue = answerable == 0 ? "n/a"
+                    : String.format(java.util.Locale.ROOT, "%.3f", precisionAtK / answerable);
+            String mrr = answerable == 0 ? "n/a"
+                    : String.format(java.util.Locale.ROOT, "%.3f", reciprocalRank / answerable);
+            double noResultRate = noResults / (double) languageGroup.getValue().size();
+            System.out.printf(
+                    "Synthetic CivicDesk H2 keyword metrics language=%s queries=%d "
+                            + "Recall@%d=%s Precision@%d=%s MRR=%s no-result-rate=%.3f "
+                            + "cross-language-success=%d/%d avg-latency-ms=%.3f (%d timed passes)%n",
+                    languageGroup.getKey(), languageGroup.getValue().size(),
+                    EVALUATION_K, recallValue, EVALUATION_K, precisionValue, mrr, noResultRate,
+                    crossLanguageHits, crossLanguageQueries,
+                    totalLatencyMillis / languageGroup.getValue().size(), TIMED_PASSES
+            );
+            double abstentionPrecision = abstentionTruePositives
+                    / (double) Math.max(1, abstentionTruePositives + abstentionFalsePositives);
+            double abstentionRecall = abstentionTruePositives
+                    / (double) Math.max(1, abstentionTruePositives + abstentionFalseNegatives);
+            double chunkLabelPrecision = retrievedChunkCount == 0 ? 0
+                    : relevantRetrievedChunkCount / (double) retrievedChunkCount;
+            double chunkLabelRecall = labeledRelevantChunkCount == 0 ? 0
+                    : relevantRetrievedChunkCount / (double) labeledRelevantChunkCount;
+            System.out.printf(
+                    "Synthetic CivicDesk H2 retrieval-label metrics language=%s "
+                            + "empty-retrieval-as-abstention precision=%.3f recall=%.3f "
+                            + "retrieved-chunk-label-precision=%.3f retrieved-chunk-label-recall=%.3f%n",
+                    languageGroup.getKey(), abstentionPrecision, abstentionRecall,
+                    chunkLabelPrecision, chunkLabelRecall
+            );
+        }
+
+        assertThat(retrievedByQuery.get("marathi-residence-native"))
+                .extracting(SourceChunkSearchResult::sourceId)
+                .contains(sourceIds.get("source-marathi-residence"));
+        assertThat(retrievedByQuery.get("hindi-residence-native"))
+                .extracting(SourceChunkSearchResult::sourceId)
+                .contains(sourceIds.get("source-hindi-residence"));
+        assertThat(retrievedByQuery.get("english-residence-native"))
+                .extracting(SourceChunkSearchResult::sourceId)
+                .contains(sourceIds.get("source-english-residence"));
+        assertThat(retrievedByQuery.get("marathi-cross-language")).isEmpty();
+        assertThat(retrievedByQuery.get("marathi-romanized-cross-language")).isEmpty();
+        assertThat(retrievedByQuery.get("hindi-cross-language")).isEmpty();
+        assertThat(retrievedByQuery.get("hindi-romanized-cross-language")).isEmpty();
+        assertThat(retrievedByQuery.get("mixed-language"))
+                .extracting(SourceChunkSearchResult::sourceId)
+                .contains(sourceIds.get("source-english-residence"));
+        assertThat(retrievedByQuery.get("english-to-marathi"))
+                .extracting(SourceChunkSearchResult::sourceId)
+                .containsAnyOf(sourceIds.get("source-marathi-residence"),
+                        sourceIds.get("source-marathi-assistance"));
     }
 
     @Test
@@ -176,6 +346,19 @@ class SourceChunkRetrievalEvaluationTest {
                 .extracting(SourceChunkSearchResult::sourceId)
                 .containsExactly(boundaryMatch);
         assertThat(searchService.search("fixli", null, null, boundaryMatch, 5)).isEmpty();
+    }
+
+    @Test
+    void preservesUnicodeCombiningMarksDuringKeywordRetrieval() {
+        String decomposedWord = "क\u093cागदपत्र";
+        UUID sourceId = createFixtureSource(
+                "Synthetic Unicode fixture", "IN-MH", "Unicode combining-mark evidence",
+                decomposedWord + " अर्जासाठी आवश्यक आहे."
+        );
+
+        assertThat(searchService.search(decomposedWord, "IN-MH", null, sourceId, 3))
+                .extracting(SourceChunkSearchResult::sourceId)
+                .containsExactly(sourceId);
     }
 
     private EvaluationDataset readDataset() throws IOException {
@@ -370,7 +553,9 @@ class SourceChunkRetrievalEvaluationTest {
     private record EvaluationDataset(
             String notice,
             List<EvaluationDocument> documents,
-            List<EvaluationQuery> queries
+            List<EvaluationQuery> queries,
+            String datasetVersion,
+            String datasetDescription
     ) {
     }
 
@@ -379,7 +564,9 @@ class SourceChunkRetrievalEvaluationTest {
             String title,
             String jurisdiction,
             String heading,
-            String text
+            String text,
+            String expectedSourceId,
+            String expectedRelevantChunkId
     ) {
     }
 
@@ -388,7 +575,12 @@ class SourceChunkRetrievalEvaluationTest {
             String language,
             String query,
             List<String> relevantDocuments,
-            boolean answerable
+            boolean answerable,
+            boolean crossLanguage,
+            boolean expectedAnswerable,
+            List<String> expectedSourceIds,
+            List<String> expectedRelevantChunks,
+            String evaluationNotes
     ) {
     }
 }

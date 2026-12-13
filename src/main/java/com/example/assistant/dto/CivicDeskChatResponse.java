@@ -11,6 +11,9 @@ public record CivicDeskChatResponse(
         String requestId,
         CivicDeskTokenUsage tokenUsage,
         Long providerLatencyMillis,
-        String evidenceValidationNote
+        String evidenceValidationNote,
+        String detectedLanguage,
+        String requestedLanguage,
+        String answerLanguage
 ) {
 }

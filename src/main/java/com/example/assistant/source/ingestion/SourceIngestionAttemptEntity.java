@@ -68,6 +68,13 @@ public class SourceIngestionAttemptEntity {
         this.errorCode = errorCode;
     }
 
+    public UUID getId() { return id; }
+    public UUID getSourceDocumentId() { return sourceDocumentId; }
+    public UUID getSourceVersionId() { return sourceVersionId; }
+    public IngestionAttemptStatus getStatus() { return status; }
+    public String getErrorCode() { return errorCode; }
+    public Instant getCreatedAt() { return createdAt; }
+
     @PrePersist
     void setCreatedAt() {
         if (createdAt == null) {

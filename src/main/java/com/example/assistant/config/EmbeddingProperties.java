@@ -16,7 +16,8 @@ public record EmbeddingProperties(
         @DefaultValue("text-multilingual-embedding-002") @NotBlank String modelIdentifier,
         @DefaultValue("768") @Min(1) @Max(768) int dimensions,
         @DefaultValue("5") @Min(1) @Max(20) int defaultTopK,
-        @DefaultValue("0.35") @DecimalMin("-1.0") @DecimalMax("1.0") double minimumSimilarity
+        @DefaultValue("0.35") @DecimalMin("-1.0") @DecimalMax("1.0") double minimumSimilarity,
+        @DefaultValue("10000") @Min(100) @Max(120000) int providerTimeoutMillis
 ) {
 
     public static final int VECTOR_DIMENSIONS = 768;

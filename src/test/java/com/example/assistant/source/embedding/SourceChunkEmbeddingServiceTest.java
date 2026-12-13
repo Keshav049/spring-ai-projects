@@ -1,6 +1,7 @@
 package com.example.assistant.source.embedding;
 
 import com.example.assistant.config.EmbeddingProperties;
+import com.example.assistant.service.CivicDeskSensitiveInputRedactor;
 import com.example.assistant.source.ingestion.SourceChunkEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,9 +29,10 @@ class SourceChunkEmbeddingServiceTest {
         provider = mock(TextEmbeddingProvider.class);
         repository = mock(SourceChunkVectorRepository.class);
         service = new SourceChunkEmbeddingService(
-                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35),
+                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35, 10000),
                 provider,
-                repository
+                repository,
+                new CivicDeskSensitiveInputRedactor()
         );
         chunk = new SourceChunkEntity(
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
@@ -112,6 +114,26 @@ class SourceChunkEmbeddingServiceTest {
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any()
         );
+    }
+
+    @Test
+    void redactsPiiBeforeDocumentAndQueryEmbedding() {
+        chunk = new SourceChunkEntity(
+                chunk.getId(), chunk.getSourceDocumentId(), chunk.getSourceVersionId(), 0, "Eligibility",
+                null, "Synthetic public details for citizen@example.com, 9876543210 and ABCDE1234F.", null
+        );
+        String redacted = "Eligibility\nSynthetic public details for [REDACTED EMAIL], "
+                + "[REDACTED PHONE] and [REDACTED ID].";
+        when(repository.hasCurrentEmbedding(chunk.getId(), checksum(redacted))).thenReturn(false);
+        when(provider.embedDocuments(List.of(redacted))).thenReturn(List.of(vector()));
+        when(provider.embedQuery("Contact [REDACTED EMAIL] at [REDACTED PHONE], PAN [REDACTED ID]"))
+                .thenReturn(vector());
+
+        service.embedNewChunks(List.of(chunk));
+        service.embedQuery("Contact citizen@example.com at 9876543210, PAN ABCDE1234F");
+
+        verify(provider).embedDocuments(List.of(redacted));
+        verify(provider).embedQuery("Contact [REDACTED EMAIL] at [REDACTED PHONE], PAN [REDACTED ID]");
     }
 
     private static float[] vector() {

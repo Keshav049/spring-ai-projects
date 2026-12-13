@@ -1,0 +1,12 @@
+.git
+.idea
+.vscode
+.env
+.env.*
+!.env.example
+data
+target
+*.iml
+*.log
+docs
+frontend/node_modules

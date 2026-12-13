@@ -113,6 +113,26 @@ public class SourceDocumentService {
     }
 
     @Transactional(readOnly = true)
+    public PageResponse<SourceResponse> listAdmin(int page, int size) {
+        Page<SourceDocumentEntity> result = sourceRepository.findAll(
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt", "id"))
+        );
+        Map<UUID, SourceVersionEntity> currentVersions = findCurrentVersions(result.getContent());
+        List<SourceResponse> responses = result.getContent().stream()
+                .map(source -> toResponse(source, currentVersions.get(source.getCurrentVersionId())))
+                .toList();
+        return new PageResponse<>(
+                responses, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public boolean sourceExists(UUID sourceId) {
+        return sourceRepository.existsById(sourceId);
+    }
+
+    @Transactional(readOnly = true)
     public SourceResponse getPublic(UUID sourceId) {
         SourceDocumentEntity source = sourceRepository.findById(sourceId)
                 .filter(candidate -> candidate.getStatus() == SourceStatus.ACTIVE)
@@ -131,6 +151,16 @@ public class SourceDocumentService {
         return versionRepository.findBySourceDocument_IdAndIngestionStatusInOrderByVersionNumberDesc(
                         sourceId, PUBLIC_HISTORY_STATUSES)
                 .stream()
+                .map(SourceDocumentService::toVersionResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SourceVersionResponse> listAdminVersions(UUID sourceId) {
+        if (!sourceRepository.existsById(sourceId)) {
+            throw new SourceNotFoundException();
+        }
+        return versionRepository.findBySourceDocument_IdOrderByVersionNumberDesc(sourceId).stream()
                 .map(SourceDocumentService::toVersionResponse)
                 .toList();
     }
@@ -227,6 +257,31 @@ public class SourceDocumentService {
         recordAudit(source, null, SourceAuditEventType.STATUS_CHANGED,
                 previous.name(), source.getStatus().name(), request.reasonCode(), actorSubject);
         return toResponse(source, currentVersionId(source));
+    }
+
+    @Transactional
+    public void recordAdministrativeOperation(
+            UUID sourceId,
+            UUID versionId,
+            String operation,
+            String result,
+            String actorSubject
+    ) {
+        validateActor(actorSubject);
+        SourceDocumentEntity source = sourceRepository.findById(sourceId)
+                .orElseThrow(SourceNotFoundException::new);
+        if (versionId != null) {
+            findVersion(sourceId, versionId);
+        }
+        if (operation == null || !operation.matches("[A-Z][A-Z0-9_]{0,63}")) {
+            throw new IllegalArgumentException("Invalid administrative operation");
+        }
+        String safeResult = result == null ? null : result.replaceAll("[^A-Z0-9_:-]", "");
+        if (safeResult != null && safeResult.length() > 64) {
+            safeResult = safeResult.substring(0, 64);
+        }
+        recordAudit(source, versionId, SourceAuditEventType.ADMIN_OPERATION,
+                null, safeResult, operation, actorSubject);
     }
 
     private SourceDocumentEntity lockSource(UUID sourceId) {

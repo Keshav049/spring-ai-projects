@@ -25,5 +25,7 @@ public interface SourceVersionJpaRepository extends JpaRepository<SourceVersionE
             Collection<SourceVersionStatus> statuses
     );
 
+    List<SourceVersionEntity> findBySourceDocument_IdOrderByVersionNumberDesc(UUID sourceId);
+
     List<SourceVersionEntity> findByIdIn(Collection<UUID> ids);
 }

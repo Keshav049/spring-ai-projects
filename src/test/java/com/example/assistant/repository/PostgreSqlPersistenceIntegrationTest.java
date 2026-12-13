@@ -12,6 +12,10 @@ import com.example.assistant.source.ingestion.SourceChunkJpaRepository;
 import com.example.assistant.source.retrieval.SourceChunkSearchService;
 import com.example.assistant.source.retrieval.SourceChunkSearchResult;
 import com.example.assistant.source.embedding.SourceChunkVectorRepository;
+import com.example.assistant.source.embedding.SourceChunkEmbeddingService;
+import com.example.assistant.config.EmbeddingProperties;
+import com.example.assistant.source.retrieval.SemanticSourceChunkSearchService;
+import com.example.assistant.source.retrieval.HybridSourceChunkSearchService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +32,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -71,7 +77,7 @@ class PostgreSqlPersistenceIntegrationTest {
 
     @Test
     void runsFlywayAndPersistsDocumentsOnPostgreSql() {
-        assertThat(flyway.info().applied()).hasSize(6);
+        assertThat(flyway.info().applied()).hasSize(7);
 
         var created = documentService.add(new CreateDocumentRequest(
                 "PostgreSQL integration marker",
@@ -252,6 +258,47 @@ class PostgreSqlPersistenceIntegrationTest {
                 JOIN pg_class index_class ON index_class.oid = i.indexrelid
                 WHERE index_class.relname = 'idx_source_chunk_embeddings_cosine'
                 """, Boolean.class)).isTrue();
+
+        java.util.UUID marathiChunkId = java.util.UUID.randomUUID();
+        java.util.UUID englishChunkId = java.util.UUID.randomUUID();
+        sourceChunkRepository.saveAndFlush(new SourceChunkEntity(
+                marathiChunkId, source.id(), version.id(), 5, "मराठी अर्ज माहिती", null,
+                "अर्जासाठी मराठी पुरावा आवश्यक आहे.", null
+        ));
+        sourceChunkRepository.saveAndFlush(new SourceChunkEntity(
+                englishChunkId, source.id(), version.id(), 6, "English semantic fixture", null,
+                "An English supporting document is required.", null
+        ));
+        float[] multilingualQueryVector = new float[768];
+        multilingualQueryVector[0] = 1.0f;
+        float[] englishCandidateVector = new float[768];
+        englishCandidateVector[0] = 0.8f;
+        englishCandidateVector[1] = 0.6f;
+        sourceChunkVectorRepository.save(marathiChunkId, "c".repeat(64), multilingualQueryVector);
+        sourceChunkVectorRepository.save(englishChunkId, "d".repeat(64), englishCandidateVector);
+        SourceChunkEmbeddingService queryEmbeddings = mock(SourceChunkEmbeddingService.class);
+        when(queryEmbeddings.embedQuery("अर्जासाठी")).thenReturn(multilingualQueryVector);
+        SemanticSourceChunkSearchService semanticSearch = new SemanticSourceChunkSearchService(
+                queryEmbeddings,
+                sourceChunkVectorRepository,
+                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35, 10000)
+        );
+        HybridSourceChunkSearchService hybridSearch = new HybridSourceChunkSearchService(
+                sourceChunkSearchService,
+                semanticSearch
+        );
+        var hybridResults = hybridSearch.search("अर्जासाठी", "अर्जासाठी", "IN", "benefits", source.id(), 5);
+        assertThat(hybridResults).extracting(SourceChunkSearchResult::chunkId)
+                .containsExactly(marathiChunkId, englishChunkId);
+        assertThat(hybridResults.getFirst().relevance()).isEqualTo(2.0 / 61.0);
+        assertThat(hybridResults.getFirst().sourceVersionId()).isEqualTo(version.id());
+        assertThat(hybridResults.getFirst().heading()).isEqualTo("मराठी अर्ज माहिती");
+        assertThat(hybridResults.getLast().officialUrl()).isEqualTo(
+                "https://services.example.gov.in/public-service"
+        );
+        assertThat(sourceChunkSearchService.search(
+                "अर्जासाठी", "IN", "benefits", source.id(), 5
+        )).extracting(SourceChunkSearchResult::chunkId).containsExactly(marathiChunkId);
 
         jdbcTemplate.execute("SET enable_seqscan = off");
         try {

@@ -34,13 +34,19 @@ public class SourceSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> {
                     authorize.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
                     if (issuerUri.isBlank()) {
-                        authorize.requestMatchers("/api/v1/admin/**").denyAll();
+                        authorize.requestMatchers(
+                                "/api/v1/admin/**",
+                                "/api/v1/civicdesk/**",
+                                "/actuator/**"
+                        ).denyAll();
                     } else {
                         authorize.requestMatchers(
                                 org.springframework.http.HttpMethod.GET, "/api/v1/sources/**"
                         ).permitAll();
-                        authorize.requestMatchers("/api/v1/civicdesk/chat").authenticated();
+                        authorize.requestMatchers("/api/v1/civicdesk/**").authenticated();
                         authorize.requestMatchers("/api/v1/admin/**").authenticated();
+                        authorize.requestMatchers("/actuator/metrics/**").hasRole("ADMIN");
+                        authorize.requestMatchers("/actuator/**").denyAll();
                     }
                     authorize.anyRequest().permitAll();
                 })

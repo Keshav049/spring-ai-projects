@@ -1,5 +1,9 @@
 # Maven build output
 target/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+*.py[cod]
 
 # Local H2 development database
 /data/

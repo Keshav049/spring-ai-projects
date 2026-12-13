@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 @Service
 public class SourceChunkSearchService {
 
-    private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]+");
     private static final Pattern QUOTED_PHRASE = Pattern.compile("\"([^\"]+)\"");
     private static final String CHUNK_VECTOR =
             "to_tsvector('simple', coalesce(c.heading, '') || ' ' || c.text_content)";

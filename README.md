@@ -20,6 +20,8 @@ A Java and Spring Boot REST API that demonstrates AI chat and retrieval-augmente
 
 The application uses Spring Boot 3.5.7, Spring AI 1.1.0, Flyway-managed database migrations, and the `gemini-3.5-flash-lite` model. The default `dev` profile uses a file-backed H2 database in PostgreSQL compatibility mode. The `prod` profile uses PostgreSQL. Gemini's free tier has usage limits and model availability can change; quota exhaustion or rate limiting can temporarily prevent chat requests.
 
+The repository also includes a responsive CivicDesk browser interface under `frontend/` and a Docker Compose deployment template. The interface uses the existing CivicDesk and source APIs and an external OIDC provider; it does not contain provider API keys or an embedded administrator account. See [container deployment and security requirements](docs/DEPLOYMENT.md).
+
 ## Configure the API key
 
 1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
@@ -35,7 +37,7 @@ The application uses Spring Boot 3.5.7, Spring AI 1.1.0, Flyway-managed database
    GEMINI_API_KEY=PASTE_YOUR_GEMINI_API_KEY_HERE
    ```
 
-Spring Boot imports this file when the application starts. The Gemini key stays on your computer; do not put it in a Postman request, source code, screenshots, or a public commit. `.env` is listed in `.gitignore`; `.env.example` contains placeholders and safe local PostgreSQL connection examples. If a real key is ever published, revoke it in Google AI Studio and create another one.
+Spring Boot imports this file when the application starts. The Gemini key stays on your computer; do not put it in a Postman request, source code, screenshots, or a public commit. `.env` is listed in `.gitignore`; `.env.example` contains blank secret placeholders. Docker Compose also requires PostgreSQL and OIDC configuration; see [deployment setup](docs/DEPLOYMENT.md). If a real key is ever published, revoke it in Google AI Studio and create another one.
 
 The `dev` profile uses H2 and does not require the database variables. To use the PostgreSQL profile, set `SPRING_PROFILES_ACTIVE=prod` and provide `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` through environment variables or your local ignored `.env` file. The production database schema is created by Flyway; Hibernate is configured to validate it, not create or update it. Use a PostgreSQL database that you have explicitly provisioned and backed up before running the production profile.
 
@@ -86,11 +88,15 @@ The `messages` array must start with exactly one non-blank `system` message and 
 | `DELETE` | `/api/knowledge/documents/{id}` | Delete a document | `204 No Content` |
 | `GET` | `/api/knowledge/search?query=spring&limit=5` | Search documents by keyword | `200 OK` |
 | `POST` | `/api/knowledge/chat` | Ask a question using matching documents | `200 OK` |
-| `POST` | `/api/v1/civicdesk/chat` | Answer from current published official-source chunks with verified citations | `200 OK` |
+| `POST` | `/api/v1/civicdesk/chat` | Answer from current published official-source chunks with verified citations (authenticated) | `200 OK` |
+| `POST` | `/api/v1/civicdesk/feedback` | Submit one feedback item for a recorded CivicDesk answer (authenticated) | `201 Created` |
 | `GET` | `/api/v1/sources?jurisdiction=IN&category=benefits&page=0&size=25` | List active sources with a published version | `200 OK` |
 | `GET` | `/api/v1/sources/{sourceId}` | Retrieve a public source | `200 OK` |
 | `GET` | `/api/v1/sources/{sourceId}/versions` | Retrieve published and superseded version metadata | `200 OK` |
 | `POST` | `/api/v1/admin/sources` | Create a source | `201 Created` |
+| `GET` | `/api/v1/admin/sources?page=0&size=100` | List sources including non-public states (content editor/admin) | `200 OK` |
+| `GET` | `/api/v1/admin/sources/{sourceId}/versions` | List all version states (content editor/admin) | `200 OK` |
+| `GET` | `/api/v1/admin/sources/{sourceId}/ingestion-attempts` | Read bounded ingestion status and safe error codes (content editor/admin) | `200 OK` |
 | `POST` | `/api/v1/admin/sources/{sourceId}/versions` | Add a new immutable content version | `201 Created` |
 | `POST` | `/api/v1/admin/sources/{sourceId}/versions/ingest` | Upload and ingest a text, Markdown, or PDF version | `201 Created` |
 | `POST` | `/api/v1/admin/sources/{sourceId}/versions/{versionId}/approve` | Approve a version | `200 OK` |
@@ -103,6 +109,10 @@ The `messages` array must start with exactly one non-blank `system` message and 
 | `POST` | `/api/v1/admin/sources/{sourceId}/versions/{versionId}/embeddings/retry` | Generate missing/outdated embeddings | `200 OK` |
 | `GET` | `/api/tools/weather?location=Pune` | Look up sample weather data | `200 OK` |
 | `GET` | `/actuator/health` | Check application health | `200 OK` when healthy |
+
+Operational metrics require the `ADMIN` role. Liveness/readiness probes, feedback retention, audit events, and metric definitions are documented in [CivicDesk Operations](docs/OPERATIONS.md).
+
+The CivicDesk frontend is served at `/` by the Compose frontend container and proxies `/api` to the backend. Chat and feedback continue to require OIDC authentication; source-management writes are role-protected by the backend (`CONTENT_EDITOR` or `ADMIN`, with publication/status changes requiring `ADMIN`). Administrative list endpoints expose source/version metadata and bounded ingestion status but never upload file names or document content. See [deployment setup and production checklist](docs/DEPLOYMENT.md).
 
 Document creation and deletion now use the conventional `201 Created` (with a resource `Location` header) and `204 No Content` statuses. Clients that previously required `200 OK` for those two operations should accept the documented status codes; request and response JSON fields and endpoint paths are unchanged.
 
@@ -123,9 +133,15 @@ CivicDesk chat accepts `question` and an optional response `language` (`en`, `hi
 }
 ```
 
-Its response includes an answer status, request ID, citation records loaded from current published source data,
-and provider token/latency metadata when available. It abstains without invoking Gemini if retrieval is empty,
-below the configured relevance threshold, or cannot fit the context limit. See
+The optional `language` field is an output preference (`en`, `hi`, `mr`, or `auto`); omission preserves the
+automatic behavior. Responses retain `language` and also report `detectedLanguage`, `requestedLanguage`, and
+`answerLanguage`. If automatic detection is uncertain, it reports `und` and answers in English unless an
+explicit preference is provided. With multilingual embeddings enabled, retrieval uses the existing hybrid
+search on the original question without making a translation call. The default keyword mode remains the
+baseline and may not retrieve a different-language source. Its response includes an answer status, request ID,
+citation records loaded from current published source data, and provider token/latency metadata when available.
+It abstains without invoking Gemini if retrieval is empty, below the configured relevance threshold, or cannot
+fit the context limit. See
 [the CivicDesk answer workflow and its verification limits](docs/CIVICDESK_CHAT.md).
 
 ## Errors
@@ -182,4 +198,4 @@ Ordinary tests mock Google embedding calls and do not require a real Gemini key.
 
 ## Scope and deployment notes
 
-The weather endpoint uses fixed demonstration values, not a live forecast. When an OIDC issuer is configured (the production profile), `/api/v1/civicdesk/chat` requires an authenticated JWT and source administration is protected by role checks. Without an issuer, CivicDesk chat remains unauthenticated for local development; existing chat and knowledge APIs also do not require authentication. The project has no distributed rate limiting. Do not expose unauthenticated endpoints publicly or expose the development profile to production traffic.
+The weather endpoint uses fixed demonstration values, not a live forecast. When an OIDC issuer is configured (the production profile), `/api/v1/civicdesk/chat` requires an authenticated JWT and source administration is protected by role checks. If no issuer is configured, CivicDesk chat and admin source operations are denied; configure an OIDC issuer to use them. The legacy `/api/chat` and `/api/knowledge/**` APIs remain unauthenticated for compatibility and must not be exposed publicly without additional protection. The project has no distributed rate limiting. Do not expose the development profile to production traffic.

@@ -1,0 +1,349 @@
+{
+  "notice": "Synthetic multilingual retrieval fixtures only; they are not official information, translations, or production quality evidence.",
+  "documents": [
+    {
+      "key": "marathi-residence",
+      "title": "Synthetic Marathi residence fixture",
+      "jurisdiction": "IN-MH",
+      "heading": "Synthetic Marathi residence evidence",
+      "text": "निवासाचा पुरावा अर्जासाठी आवश्यक आहे.",
+      "expectedSourceId": "source-marathi-residence",
+      "expectedRelevantChunkId": "chunk-marathi-residence-0"
+    },
+    {
+      "key": "marathi-assistance",
+      "title": "Synthetic Marathi assistance fixture",
+      "jurisdiction": "IN-MH",
+      "heading": "Synthetic Marathi assistance evidence",
+      "text": "अनुदान अर्जासाठी उत्पन्नाचा दाखला आवश्यक आहे.",
+      "expectedSourceId": "source-marathi-assistance",
+      "expectedRelevantChunkId": "chunk-marathi-assistance-0"
+    },
+    {
+      "key": "hindi-residence",
+      "title": "Synthetic Hindi residence fixture",
+      "jurisdiction": "IN",
+      "heading": "Synthetic Hindi residence evidence",
+      "text": "निवास प्रमाण पत्र आवेदन के लिए आवश्यक है।",
+      "expectedSourceId": "source-hindi-residence",
+      "expectedRelevantChunkId": "chunk-hindi-residence-0"
+    },
+    {
+      "key": "hindi-assistance",
+      "title": "Synthetic Hindi assistance fixture",
+      "jurisdiction": "IN",
+      "heading": "Synthetic Hindi assistance evidence",
+      "text": "सहायता आवेदन के लिए आय प्रमाण पत्र आवश्यक है।",
+      "expectedSourceId": "source-hindi-assistance",
+      "expectedRelevantChunkId": "chunk-hindi-assistance-0"
+    },
+    {
+      "key": "english-residence",
+      "title": "Synthetic English residence fixture",
+      "jurisdiction": "IN",
+      "heading": "Synthetic English residence evidence",
+      "text": "A proof of residence document is required for application.",
+      "expectedSourceId": "source-english-residence",
+      "expectedRelevantChunkId": "chunk-english-residence-0"
+    },
+    {
+      "key": "english-assistance",
+      "title": "Synthetic English assistance fixture",
+      "jurisdiction": "IN",
+      "heading": "Synthetic English assistance evidence",
+      "text": "An income document is required for an assistance application.",
+      "expectedSourceId": "source-english-assistance",
+      "expectedRelevantChunkId": "chunk-english-assistance-0"
+    }
+  ],
+  "queries": [
+    {
+      "key": "marathi-residence-native",
+      "language": "mr",
+      "query": "निवासाचा पुरावा अर्जासाठी आवश्यक आहे",
+      "relevantDocuments": [
+        "marathi-residence"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-marathi-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-marathi-residence-0"
+      ],
+      "evaluationNotes": "Native or mixed-script synthetic retrieval case; not a claim about real public-service sources."
+    },
+    {
+      "key": "marathi-residence-paraphrase",
+      "language": "mr",
+      "query": "राहण्याचा पुरावा अर्जासाठी आवश्यक आहे",
+      "relevantDocuments": [
+        "marathi-residence"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-marathi-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-marathi-residence-0"
+      ],
+      "evaluationNotes": "Paraphrase/romanized regression case; label is manually defined for this synthetic fixture."
+    },
+    {
+      "key": "marathi-assistance-mixed",
+      "language": "mr",
+      "query": "income proof अनुदान अर्जासाठी",
+      "relevantDocuments": [
+        "marathi-assistance"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-marathi-assistance"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-marathi-assistance-0"
+      ],
+      "evaluationNotes": "Native or mixed-script synthetic retrieval case; not a claim about real public-service sources."
+    },
+    {
+      "key": "marathi-cross-language",
+      "language": "mr",
+      "query": "राहण्याचा दाखला कुठे सादर करावा",
+      "relevantDocuments": [
+        "english-residence"
+      ],
+      "answerable": true,
+      "crossLanguage": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-residence-0"
+      ],
+      "evaluationNotes": "Cross-language relevance is a synthetic label; lexical matches do not establish embedding quality."
+    },
+    {
+      "key": "marathi-romanized-cross-language",
+      "language": "mr",
+      "query": "mala niwas pramanpatra kuthe milel",
+      "relevantDocuments": [
+        "english-residence"
+      ],
+      "answerable": true,
+      "crossLanguage": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-residence-0"
+      ],
+      "evaluationNotes": "Cross-language relevance is a synthetic label; lexical matches do not establish embedding quality."
+    },
+    {
+      "key": "hindi-residence-native",
+      "language": "hi",
+      "query": "निवास प्रमाण पत्र आवेदन के लिए आवश्यक है",
+      "relevantDocuments": [
+        "hindi-residence"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-hindi-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-hindi-residence-0"
+      ],
+      "evaluationNotes": "Native or mixed-script synthetic retrieval case; not a claim about real public-service sources."
+    },
+    {
+      "key": "hindi-residence-paraphrase",
+      "language": "hi",
+      "query": "आवासीय प्रमाणपत्र आवेदन के लिए ज़रूरी है",
+      "relevantDocuments": [
+        "hindi-residence"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-hindi-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-hindi-residence-0"
+      ],
+      "evaluationNotes": "Paraphrase/romanized regression case; label is manually defined for this synthetic fixture."
+    },
+    {
+      "key": "hindi-assistance-mixed",
+      "language": "hi",
+      "query": "income proof सहायता आवेदन के लिए",
+      "relevantDocuments": [
+        "hindi-assistance"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-hindi-assistance"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-hindi-assistance-0"
+      ],
+      "evaluationNotes": "Native or mixed-script synthetic retrieval case; not a claim about real public-service sources."
+    },
+    {
+      "key": "hindi-cross-language",
+      "language": "hi",
+      "query": "आवासीय प्रमाणपत्र कहाँ प्रस्तुत करें",
+      "relevantDocuments": [
+        "english-residence"
+      ],
+      "answerable": true,
+      "crossLanguage": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-residence-0"
+      ],
+      "evaluationNotes": "Cross-language relevance is a synthetic label; lexical matches do not establish embedding quality."
+    },
+    {
+      "key": "hindi-romanized-cross-language",
+      "language": "hi",
+      "query": "mujhe residence proof kaha jama karna hai",
+      "relevantDocuments": [
+        "english-residence"
+      ],
+      "answerable": true,
+      "crossLanguage": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-residence-0"
+      ],
+      "evaluationNotes": "Cross-language relevance is a synthetic label; lexical matches do not establish embedding quality."
+    },
+    {
+      "key": "english-residence-native",
+      "language": "en",
+      "query": "A proof of residence document is required for application",
+      "relevantDocuments": [
+        "english-residence"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-residence-0"
+      ],
+      "evaluationNotes": "Native or mixed-script synthetic retrieval case; not a claim about real public-service sources."
+    },
+    {
+      "key": "english-residence-paraphrase",
+      "language": "en",
+      "query": "Which documents prove residence?",
+      "relevantDocuments": [
+        "english-residence"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-residence-0"
+      ],
+      "evaluationNotes": "Paraphrase/romanized regression case; label is manually defined for this synthetic fixture."
+    },
+    {
+      "key": "english-assistance-native",
+      "language": "en",
+      "query": "What income document is required for assistance application?",
+      "relevantDocuments": [
+        "english-assistance"
+      ],
+      "answerable": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-assistance"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-assistance-0"
+      ],
+      "evaluationNotes": "Native or mixed-script synthetic retrieval case; not a claim about real public-service sources."
+    },
+    {
+      "key": "english-to-marathi",
+      "language": "en",
+      "query": "What अर्जासाठी आवश्यक?",
+      "relevantDocuments": [
+        "marathi-residence",
+        "marathi-assistance"
+      ],
+      "answerable": true,
+      "crossLanguage": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-marathi-residence",
+        "source-marathi-assistance"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-marathi-residence-0",
+        "chunk-marathi-assistance-0"
+      ],
+      "evaluationNotes": "Cross-language relevance is a synthetic label; lexical matches do not establish embedding quality."
+    },
+    {
+      "key": "mixed-language",
+      "language": "mr",
+      "query": "निवास प्रमाण proof of residence",
+      "relevantDocuments": [
+        "english-residence"
+      ],
+      "answerable": true,
+      "crossLanguage": true,
+      "expectedAnswerable": true,
+      "expectedSourceIds": [
+        "source-english-residence"
+      ],
+      "expectedRelevantChunks": [
+        "chunk-english-residence-0"
+      ],
+      "evaluationNotes": "Cross-language relevance is a synthetic label; lexical matches do not establish embedding quality."
+    },
+    {
+      "key": "unsupported-language",
+      "language": "fr",
+      "query": "quels justificatifs faut-il fournir",
+      "relevantDocuments": [],
+      "answerable": false,
+      "expectedAnswerable": false,
+      "expectedSourceIds": [],
+      "expectedRelevantChunks": [],
+      "evaluationNotes": "Expected abstention: the fixture contains no labeled supporting document."
+    },
+    {
+      "key": "ambiguous-short",
+      "language": "und",
+      "query": "हो",
+      "relevantDocuments": [],
+      "answerable": false,
+      "expectedAnswerable": false,
+      "expectedSourceIds": [],
+      "expectedRelevantChunks": [],
+      "evaluationNotes": "Expected abstention: the fixture contains no labeled supporting document."
+    }
+  ],
+  "datasetVersion": "1.0.0",
+  "datasetDescription": "Synthetic bilingual and multilingual retrieval regression fixtures; not official public-service guidance."
+}

@@ -4,6 +4,8 @@ import com.example.assistant.config.EmbeddingProperties;
 import org.junit.jupiter.api.Test;
 import com.google.genai.types.ContentEmbedding;
 import com.google.genai.types.EmbedContentResponse;
+import com.google.genai.errors.ApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +16,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -53,27 +56,83 @@ class GoogleGenAiTextEmbeddingProviderTest {
     }
 
     @Test
-    void rejectsWrongDimensionsAndPreservesProviderFailures() {
+    void rejectsMalformedResponsesAndDoesNotExposeProviderMessages() {
         GoogleGenAiEmbeddingClient embeddingClient = mock(GoogleGenAiEmbeddingClient.class);
         GoogleGenAiTextEmbeddingProvider provider = provider(embeddingClient);
         when(embeddingClient.embed(anyString(), anyList(), anyInt(), anyString()))
                 .thenReturn(response(1, 12));
         assertThatThrownBy(() -> provider.embedQuery("dimension test"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("unexpected vector dimension");
+                .isInstanceOf(EmbeddingProviderException.class)
+                .hasMessageContaining("INVALID_RESPONSE");
 
         when(embeddingClient.embed(anyString(), anyList(), anyInt(), anyString()))
-                .thenThrow(new IllegalStateException("provider unavailable"));
+                .thenThrow(new IllegalStateException("sensitive provider detail"));
         assertThatThrownBy(() -> provider.embedQuery("failure test"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("provider unavailable");
+                .isInstanceOf(EmbeddingProviderException.class)
+                .hasMessageNotContaining("sensitive provider detail");
+    }
+
+    @Test
+    void classifiesRateLimitServerAuthenticationTimeoutAndEmptyResponses() {
+        GoogleGenAiEmbeddingClient embeddingClient = mock(GoogleGenAiEmbeddingClient.class);
+        GoogleGenAiTextEmbeddingProvider provider = provider(embeddingClient);
+        ApiException rateLimit = new ApiException(429, "RESOURCE_EXHAUSTED", "sensitive provider detail");
+        doThrow(rateLimit).when(embeddingClient).embed(anyString(), anyList(), anyInt(), anyString());
+        assertFailureType(provider, EmbeddingProviderException.FailureType.RATE_LIMITED);
+
+        ApiException serverError = new ApiException(503, "UNAVAILABLE", "sensitive provider detail");
+        doThrow(serverError).when(embeddingClient).embed(anyString(), anyList(), anyInt(), anyString());
+        assertFailureType(provider, EmbeddingProviderException.FailureType.SERVER_ERROR);
+
+        ApiException unauthorized = new ApiException(401, "UNAUTHENTICATED", "sensitive provider detail");
+        doThrow(unauthorized).when(embeddingClient).embed(anyString(), anyList(), anyInt(), anyString());
+        assertFailureType(provider, EmbeddingProviderException.FailureType.AUTHENTICATION);
+
+        doThrow(new java.util.concurrent.CompletionException(
+                        new java.net.SocketTimeoutException("sensitive provider detail")
+                )).when(embeddingClient).embed(anyString(), anyList(), anyInt(), anyString());
+        assertFailureType(provider, EmbeddingProviderException.FailureType.TIMEOUT);
+
+        org.mockito.Mockito.doReturn(EmbedContentResponse.builder().embeddings(List.of()).build())
+                .when(embeddingClient).embed(anyString(), anyList(), anyInt(), anyString());
+        assertFailureType(provider, EmbeddingProviderException.FailureType.INVALID_RESPONSE);
+    }
+
+    @Test
+    void recordsProviderLatencyWithoutQueryLabels() {
+        GoogleGenAiEmbeddingClient embeddingClient = mock(GoogleGenAiEmbeddingClient.class);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        GoogleGenAiTextEmbeddingProvider provider = new GoogleGenAiTextEmbeddingProvider(
+                embeddingClient,
+                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35, 10000),
+                registry
+        );
+        when(embeddingClient.embed(anyString(), anyList(), anyInt(), anyString())).thenReturn(response(1));
+
+        provider.embedQuery("private query text");
+
+        assertThat(registry.get("app.embedding.provider.latency").tag("operation", "retrieval_query")
+                .timer().count()).isEqualTo(1);
+        assertThat(registry.getMeters()).allSatisfy(meter ->
+                assertThat(meter.getId().getTags()).extracting("value")
+                        .doesNotContain("private query text"));
     }
 
     private static GoogleGenAiTextEmbeddingProvider provider(GoogleGenAiEmbeddingClient embeddingClient) {
         return new GoogleGenAiTextEmbeddingProvider(
                 embeddingClient,
-                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35)
+                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35, 10000),
+                new SimpleMeterRegistry()
         );
+    }
+
+    private static void assertFailureType(
+            GoogleGenAiTextEmbeddingProvider provider,
+            EmbeddingProviderException.FailureType expected
+    ) {
+        assertThatThrownBy(() -> provider.embedQuery("synthetic query"))
+                .isInstanceOfSatisfying(EmbeddingProviderException.class,
+                        exception -> assertThat(exception.failureType()).isEqualTo(expected));
     }
 
     private static EmbedContentResponse response(int count) {

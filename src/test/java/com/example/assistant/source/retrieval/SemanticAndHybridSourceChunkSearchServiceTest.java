@@ -5,6 +5,7 @@ import com.example.assistant.source.embedding.SemanticRetrievalUnavailableExcept
 import com.example.assistant.source.embedding.SourceChunkEmbeddingService;
 import com.example.assistant.source.embedding.SourceChunkVectorRepository;
 import com.example.assistant.source.embedding.TextEmbeddingProvider;
+import com.example.assistant.service.CivicDeskSensitiveInputRedactor;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -32,7 +33,7 @@ class SemanticAndHybridSourceChunkSearchServiceTest {
 
         SemanticSourceChunkSearchService service = new SemanticSourceChunkSearchService(
                 embeddings, vectors,
-                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35)
+                new EmbeddingProperties(true, "text-multilingual-embedding-002", 768, 5, 0.35, 10000)
         );
 
         assertThat(service.search("synthetic question", "IN-MH", "benefits", sourceId, 3))
@@ -46,7 +47,7 @@ class SemanticAndHybridSourceChunkSearchServiceTest {
         SourceChunkVectorRepository vectors = mock(SourceChunkVectorRepository.class);
         SemanticSourceChunkSearchService service = new SemanticSourceChunkSearchService(
                 embeddings, vectors,
-                new EmbeddingProperties(false, "text-multilingual-embedding-002", 768, 5, 0.35)
+                new EmbeddingProperties(false, "text-multilingual-embedding-002", 768, 5, 0.35, 10000)
         );
         assertThat(service.search("  ", null, null, null, 5)).isEmpty();
         when(embeddings.embedQuery("query")).thenThrow(
@@ -54,6 +55,34 @@ class SemanticAndHybridSourceChunkSearchServiceTest {
         );
         assertThatThrownBy(() -> service.search("query", null, null, null, 5))
                 .isInstanceOf(SemanticRetrievalUnavailableException.class);
+    }
+
+    @Test
+    void standaloneSemanticSearchRedactsBeforeCallingTheEmbeddingProvider() {
+        EmbeddingProperties properties = new EmbeddingProperties(
+                true, "text-multilingual-embedding-002", 768, 5, 0.35, 10000
+        );
+        TextEmbeddingProvider provider = mock(TextEmbeddingProvider.class);
+        SourceChunkVectorRepository vectors = mock(SourceChunkVectorRepository.class);
+        SourceChunkSearchResult result = result(UUID.randomUUID(), UUID.randomUUID(), 0.91);
+        float[] queryVector = new float[768];
+        when(provider.embedQuery("Contact [REDACTED EMAIL] at [REDACTED PHONE]"))
+                .thenReturn(queryVector);
+        when(vectors.search(queryVector, null, null, null, 3)).thenReturn(List.of(result));
+        SourceChunkEmbeddingService embeddings = new SourceChunkEmbeddingService(
+                properties,
+                provider,
+                vectors,
+                new CivicDeskSensitiveInputRedactor()
+        );
+        SemanticSourceChunkSearchService service = new SemanticSourceChunkSearchService(
+                embeddings, vectors, properties
+        );
+
+        assertThat(service.search("Contact citizen@example.com at 9876543210", null, null, null, 3))
+                .containsExactly(result);
+
+        verify(provider).embedQuery("Contact [REDACTED EMAIL] at [REDACTED PHONE]");
     }
 
     @Test
@@ -81,6 +110,26 @@ class SemanticAndHybridSourceChunkSearchServiceTest {
                 .containsExactly(sharedId, keywordOnly.chunkId(), semanticOnly.chunkId());
         assertThat(results.get(0).relevance()).isEqualTo(2.0 / 61.0);
         assertThat(results.get(1).relevance()).isEqualTo(1.0 / 62.0);
+    }
+
+    @Test
+    void hybridSearchCanKeepOriginalKeywordQuestionAndUseRedactedEmbeddingQuestion() {
+        SourceChunkSearchService keyword = mock(SourceChunkSearchService.class);
+        SemanticSourceChunkSearchService semantic = mock(SemanticSourceChunkSearchService.class);
+        String original = "citizen@example.com benefit";
+        String redacted = "[REDACTED EMAIL] benefit";
+        SourceChunkSearchResult keywordResult = result(UUID.randomUUID(), UUID.randomUUID(), 0.8);
+        SourceChunkSearchResult semanticResult = result(UUID.randomUUID(), UUID.randomUUID(), 0.7);
+        when(keyword.search(original, null, null, null, 3)).thenReturn(List.of(keywordResult));
+        when(semantic.search(redacted, null, null, null, 3)).thenReturn(List.of(semanticResult));
+
+        HybridSourceChunkSearchService service = new HybridSourceChunkSearchService(keyword, semantic);
+
+        assertThat(service.search(original, redacted, null, null, null, 3))
+                .extracting(SourceChunkSearchResult::chunkId)
+                .containsExactlyInAnyOrder(keywordResult.chunkId(), semanticResult.chunkId());
+        verify(keyword).search(original, null, null, null, 3);
+        verify(semantic).search(redacted, null, null, null, 3);
     }
 
     private static SourceChunkSearchResult result(UUID chunkId, UUID sourceId, double score) {

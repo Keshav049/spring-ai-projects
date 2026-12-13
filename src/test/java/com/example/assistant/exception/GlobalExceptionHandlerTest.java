@@ -4,6 +4,7 @@ import com.example.assistant.dto.ApiError;
 import com.example.assistant.ai.AiCompletionTimeoutException;
 import com.example.assistant.service.DocumentNotFoundException;
 import com.example.assistant.source.embedding.SemanticRetrievalUnavailableException;
+import com.example.assistant.source.embedding.EmbeddingProviderException;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.ai.retry.TransientAiException;
@@ -83,6 +84,22 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(response.getBody().errorCode()).isEqualTo("SEMANTIC_RETRIEVAL_UNAVAILABLE");
         assertThat(response.getBody().message()).doesNotContain("private provider details");
+    }
+
+    @Test
+    void mapsEmbeddingProviderFailuresToGenericServiceUnavailable() {
+        ResponseEntity<ApiError> response = handler.handleEmbeddingProviderFailure(
+                new EmbeddingProviderException(
+                        EmbeddingProviderException.FailureType.AUTHENTICATION,
+                        new IllegalStateException("private credential and provider response")
+                ),
+                request
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody().errorCode()).isEqualTo("EMBEDDING_PROVIDER_UNAVAILABLE");
+        assertThat(response.getBody().message())
+                .doesNotContain("private", "credential", "provider response");
     }
 
     @Test

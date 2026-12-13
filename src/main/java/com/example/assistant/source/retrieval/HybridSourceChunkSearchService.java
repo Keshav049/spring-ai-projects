@@ -32,14 +32,25 @@ public class HybridSourceChunkSearchService {
             UUID sourceId,
             int limit
     ) {
+        return search(query, query, jurisdiction, category, sourceId, limit);
+    }
+
+    public List<SourceChunkSearchResult> search(
+            String keywordQuery,
+            String semanticQuery,
+            String jurisdiction,
+            String category,
+            UUID sourceId,
+            int limit
+    ) {
         if (limit < 1) {
             return List.of();
         }
         List<SourceChunkSearchResult> keywordResults = keywordSearch.search(
-                query, jurisdiction, category, sourceId, limit
+                keywordQuery, jurisdiction, category, sourceId, limit
         );
         List<SourceChunkSearchResult> semanticResults = semanticSearch.search(
-                query, jurisdiction, category, sourceId, limit
+                semanticQuery, jurisdiction, category, sourceId, limit
         );
         Map<UUID, FusedResult> fused = new HashMap<>();
         addRanks(fused, keywordResults);

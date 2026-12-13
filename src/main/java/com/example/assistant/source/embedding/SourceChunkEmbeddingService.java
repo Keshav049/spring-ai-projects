@@ -1,6 +1,7 @@
 package com.example.assistant.source.embedding;
 
 import com.example.assistant.config.EmbeddingProperties;
+import com.example.assistant.service.CivicDeskSensitiveInputRedactor;
 import com.example.assistant.source.ingestion.SourceChunkEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,15 +18,18 @@ public class SourceChunkEmbeddingService {
     private final EmbeddingProperties properties;
     private final TextEmbeddingProvider provider;
     private final SourceChunkVectorRepository vectorRepository;
+    private final CivicDeskSensitiveInputRedactor redactor;
 
     public SourceChunkEmbeddingService(
             EmbeddingProperties properties,
             TextEmbeddingProvider provider,
-            SourceChunkVectorRepository vectorRepository
+            SourceChunkVectorRepository vectorRepository,
+            CivicDeskSensitiveInputRedactor redactor
     ) {
         this.properties = properties;
         this.provider = provider;
         this.vectorRepository = vectorRepository;
+        this.redactor = redactor;
     }
 
     @Transactional
@@ -64,17 +68,18 @@ public class SourceChunkEmbeddingService {
         if (!properties.enabled()) {
             throw new SemanticRetrievalUnavailableException("Semantic retrieval is disabled");
         }
-        float[] vector = provider.embedQuery(query);
+        float[] vector = provider.embedQuery(redactor.redact(query));
         if (vector == null || vector.length != properties.dimensions()) {
             throw new IllegalStateException("The embedding provider returned an incompatible query dimension");
         }
         return vector;
     }
 
-    private static String embeddingText(SourceChunkEntity chunk) {
-        return chunk.getHeading() == null || chunk.getHeading().isBlank()
+    private String embeddingText(SourceChunkEntity chunk) {
+        String text = chunk.getHeading() == null || chunk.getHeading().isBlank()
                 ? chunk.getTextContent()
                 : chunk.getHeading() + "\n" + chunk.getTextContent();
+        return redactor.redact(text);
     }
 
     private static String checksum(String text) {

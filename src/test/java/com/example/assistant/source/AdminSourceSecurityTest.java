@@ -4,10 +4,14 @@ import com.example.assistant.security.ApiSecurityErrorHandler;
 import com.example.assistant.security.SourceSecurityConfiguration;
 import com.example.assistant.source.api.AdminSourceController;
 import com.example.assistant.source.api.SourceResponse;
+import com.example.assistant.source.api.PageResponse;
 import com.example.assistant.source.domain.SourceStatus;
 import com.example.assistant.source.service.SourceDocumentService;
 import com.example.assistant.source.ingestion.SourceIngestionService;
 import com.example.assistant.source.embedding.SourceChunkEmbeddingMaintenanceService;
+import com.example.assistant.source.ingestion.SourceIngestionAttemptJpaRepository;
+import com.example.assistant.source.ingestion.SourceIngestionAttemptEntity;
+import com.example.assistant.source.ingestion.IngestionAttemptStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -54,6 +58,9 @@ class AdminSourceSecurityTest {
     private SourceChunkEmbeddingMaintenanceService embeddingMaintenanceService;
 
     @MockBean
+    private SourceIngestionAttemptJpaRepository ingestionAttemptRepository;
+
+    @MockBean
     private JwtDecoder jwtDecoder;
 
     @Test
@@ -64,6 +71,41 @@ class AdminSourceSecurityTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("AUTHENTICATION_REQUIRED"))
                 .andExpect(jsonPath("$.path").value("/api/v1/admin/sources"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/admin/sources"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void permitsContentEditorToReadAdministrativeSourceListing() throws Exception {
+        when(sourceService.listAdmin(0, 50)).thenReturn(new PageResponse<>(List.of(), 0, 50, 0, 0));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/admin/sources")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CONTENT_EDITOR"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void ingestionStatusIsRoleProtectedAndDoesNotExposeUploadFileName() throws Exception {
+        UUID sourceId = UUID.randomUUID();
+        SourceIngestionAttemptEntity attempt = new SourceIngestionAttemptEntity(
+                UUID.randomUUID(), sourceId, null, "0".repeat(64), "citizen-name.pdf",
+                "application/pdf", IngestionAttemptStatus.FAILED, "UNSUPPORTED_FILE_TYPE"
+        );
+        when(sourceService.sourceExists(sourceId)).thenReturn(true);
+        when(ingestionAttemptRepository.findTop50BySourceDocumentIdOrderByCreatedAtDesc(sourceId))
+                .thenReturn(List.of(attempt));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/admin/sources/{sourceId}/ingestion-attempts", sourceId)
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CONTENT_EDITOR"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("FAILED"))
+                .andExpect(jsonPath("$[0].errorCode").value("UNSUPPORTED_FILE_TYPE"))
+                .andExpect(jsonPath("$[0].fileName").doesNotExist());
     }
 
     @Test
@@ -133,7 +175,9 @@ class AdminSourceSecurityTest {
     void permitsContentEditorToRetryEmbeddingsForAVersion() throws Exception {
         UUID sourceId = UUID.randomUUID();
         UUID versionId = UUID.randomUUID();
-        when(embeddingMaintenanceService.retryMissingOrOutdated(sourceId, versionId)).thenReturn(2);
+        when(embeddingMaintenanceService.retryMissingOrOutdated(
+                sourceId, versionId, "editor-subject"
+        )).thenReturn(2);
 
         mockMvc.perform(post(
                         "/api/v1/admin/sources/{sourceId}/versions/{versionId}/embeddings/retry",
@@ -147,7 +191,9 @@ class AdminSourceSecurityTest {
                 .andExpect(jsonPath("$.sourceVersionId").value(versionId.toString()))
                 .andExpect(jsonPath("$.regeneratedChunkCount").value(2));
 
-        verify(embeddingMaintenanceService).retryMissingOrOutdated(sourceId, versionId);
+        verify(embeddingMaintenanceService).retryMissingOrOutdated(
+                sourceId, versionId, "editor-subject"
+        );
     }
 
     @Test

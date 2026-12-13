@@ -1,0 +1,85 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-spring_ai_assistant}
+      POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env or deployment environment}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env or deployment environment}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env or deployment environment}
+    volumes:
+      - civicdesk-postgres:/var/lib/postgresql/data
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: 512m
+    cpus: 1.0
+    networks: [civicdesk]
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-spring_ai_assistant}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env or deployment environment}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env or deployment environment}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in .env or deployment environment}
+      OAUTH2_ISSUER_URI: ${OAUTH2_ISSUER_URI:?Set OAUTH2_ISSUER_URI in .env or deployment environment}
+      OAUTH2_ROLES_CLAIM: ${OAUTH2_ROLES_CLAIM:-roles}
+      APP_EMBEDDING_ENABLED: ${APP_EMBEDDING_ENABLED:-false}
+      APP_EMBEDDING_MODEL: ${APP_EMBEDDING_MODEL:-text-multilingual-embedding-002}
+      APP_EMBEDDING_DIMENSIONS: ${APP_EMBEDDING_DIMENSIONS:-768}
+      APP_EMBEDDING_TIMEOUT_MILLIS: ${APP_EMBEDDING_TIMEOUT_MILLIS:-10000}
+      APP_ANSWER_CONTENT_RETENTION_DAYS: ${APP_ANSWER_CONTENT_RETENTION_DAYS:-30}
+      APP_FEEDBACK_RETENTION_DAYS: ${APP_FEEDBACK_RETENTION_DAYS:-365}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    mem_limit: 1024m
+    cpus: 2.0
+    networks: [civicdesk]
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      OIDC_ISSUER_URI: ${OAUTH2_ISSUER_URI:?Set OAUTH2_ISSUER_URI in .env or deployment environment}
+      OIDC_ORIGIN: ${OIDC_ORIGIN:?Set OIDC_ORIGIN (the identity provider origin) in .env or deployment environment}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID in .env or deployment environment}
+      OAUTH2_ROLES_CLAIM: ${OAUTH2_ROLES_CLAIM:-roles}
+    ports:
+      - "${CIVICDESK_BIND_ADDRESS:-127.0.0.1}:${CIVICDESK_HTTP_PORT:-8088}:8080"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 96m
+    cpus: 0.5
+    networks: [civicdesk]
+
+volumes:
+  civicdesk-postgres:
+
+networks:
+  civicdesk:
+    driver: bridge

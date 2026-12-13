@@ -13,6 +13,7 @@ import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.ai.chat.metadata.Usage;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.Counter;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 
@@ -58,6 +59,7 @@ public class GeminiChatCompletionService implements ChatCompletionService {
             ChatResponse response = call.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             long latencyMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
             Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
+            recordTokenUsage(usage);
             String content = response.getResult() == null ? null : response.getResult().getOutput().getText();
             if (content == null || content.isBlank()) {
                 throw new IllegalStateException("The model returned an empty response");
@@ -70,19 +72,44 @@ public class GeminiChatCompletionService implements ChatCompletionService {
             );
         } catch (TimeoutException exception) {
             call.cancel(true);
+            recordProviderFailure();
             throw new AiCompletionTimeoutException();
         } catch (InterruptedException exception) {
             call.cancel(true);
             Thread.currentThread().interrupt();
+            recordProviderFailure();
             throw new IllegalStateException("The AI completion was interrupted", exception);
         } catch (ExecutionException exception) {
+            recordProviderFailure();
             Throwable cause = exception.getCause();
             if (cause instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
             throw new IllegalStateException("The AI provider call failed", cause);
+        } catch (RuntimeException exception) {
+            recordProviderFailure();
+            throw exception;
         } finally {
             providerLatencyTimer().record(Duration.ofNanos(System.nanoTime() - startNanos));
+        }
+    }
+
+    private void recordProviderFailure() {
+        meterRegistry.counter("civicdesk.ai.provider.failures", "provider", "google-genai")
+                .increment();
+    }
+
+    private void recordTokenUsage(Usage usage) {
+        if (usage == null) {
+            return;
+        }
+        if (usage.getPromptTokens() != null && usage.getPromptTokens() > 0) {
+            meterRegistry.counter("civicdesk.ai.tokens", "type", "prompt")
+                    .increment(usage.getPromptTokens());
+        }
+        if (usage.getCompletionTokens() != null && usage.getCompletionTokens() > 0) {
+            meterRegistry.counter("civicdesk.ai.tokens", "type", "completion")
+                    .increment(usage.getCompletionTokens());
         }
     }
 

@@ -12,7 +12,7 @@ public class CivicDeskPrompt {
     private final String template;
 
     public CivicDeskPrompt() {
-        try (var input = new ClassPathResource("prompts/civicdesk-system-v1.st").getInputStream()) {
+        try (var input = new ClassPathResource("prompts/civicdesk-system-v2.st").getInputStream()) {
             this.template = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new IllegalStateException("CivicDesk system prompt could not be loaded", exception);
@@ -20,6 +20,11 @@ public class CivicDeskPrompt {
     }
 
     public String forLanguage(String language) {
-        return template.replace("{{language}}", language);
+        String languageName = switch (language) {
+            case "mr" -> "Marathi (mr)";
+            case "hi" -> "Hindi (hi)";
+            default -> "English (en)";
+        };
+        return template.replace("{{language}}", languageName);
     }
 }

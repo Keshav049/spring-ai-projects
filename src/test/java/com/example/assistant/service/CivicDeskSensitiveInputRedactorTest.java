@@ -9,8 +9,11 @@ class CivicDeskSensitiveInputRedactorTest {
     private final CivicDeskSensitiveInputRedactor redactor = new CivicDeskSensitiveInputRedactor();
 
     @Test
-    void redactsAadhaarLikeNumbersPhonesAndEmailAddresses() {
-        assertThat(redactor.redact("ID 1234 5678 9012, phone +91 9876543210, email a.person@example.org"))
-                .isEqualTo("ID [REDACTED ID], phone [REDACTED PHONE], email [REDACTED EMAIL]");
+    void redactsAadhaarLikeNumbersPhonesEmailAddressesAndPanShapedIdentifiers() {
+        assertThat(redactor.redact(
+                "ID 1234 5678 9012, phone +91 9876543210, email a.person@example.org, PAN ABCDE1234F"
+        )).isEqualTo(
+                "ID [REDACTED ID], phone [REDACTED PHONE], email [REDACTED EMAIL], PAN [REDACTED ID]"
+        );
     }
 }

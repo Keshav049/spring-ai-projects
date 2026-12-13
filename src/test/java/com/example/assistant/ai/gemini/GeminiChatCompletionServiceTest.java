@@ -102,6 +102,10 @@ class GeminiChatCompletionServiceTest {
         assertThat(result.providerLatencyMillis()).isNotNull();
         assertThat(metrics.get("civicdesk.ai.provider.latency")
                 .tag("provider", "google-genai").timer().count()).isEqualTo(1);
+        assertThat(metrics.get("civicdesk.ai.tokens").tag("type", "prompt").counter().count())
+                .isEqualTo(20);
+        assertThat(metrics.get("civicdesk.ai.tokens").tag("type", "completion").counter().count())
+                .isEqualTo(7);
         ArgumentCaptor<GoogleGenAiChatOptions> options =
                 ArgumentCaptor.forClass(GoogleGenAiChatOptions.class);
         verify(request).options(options.capture());
@@ -123,13 +127,16 @@ class GeminiChatCompletionServiceTest {
             new CountDownLatch(1).await();
             return response;
         });
-        GeminiChatCompletionService service = new GeminiChatCompletionService(chatClient, new SimpleMeterRegistry());
+        SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+        GeminiChatCompletionService service = new GeminiChatCompletionService(chatClient, metrics);
 
         try {
             assertThatThrownBy(() -> service.completeWithMetadata(
                     List.of(new ChatMessage(Role.USER, "Question")), 64, Duration.ofMillis(30)
             )).isInstanceOf(AiCompletionTimeoutException.class);
             assertThat(started.await(1, TimeUnit.SECONDS)).isTrue();
+            assertThat(metrics.counter("civicdesk.ai.provider.failures", "provider", "google-genai")
+                    .count()).isEqualTo(1);
         } finally {
             service.stopProviderExecutor();
         }

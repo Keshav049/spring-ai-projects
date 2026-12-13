@@ -1,11 +1,13 @@
 package com.example.assistant.exception;
 
 import com.example.assistant.dto.ApiError;
+import com.example.assistant.feedback.FeedbackAnswerNotFoundException;
 import com.example.assistant.ai.AiCompletionTimeoutException;
 import com.example.assistant.service.DocumentNotFoundException;
 import com.example.assistant.source.domain.InvalidSourceTransitionException;
 import com.example.assistant.source.domain.SourceNotFoundException;
 import com.example.assistant.source.domain.SourceVersionNotFoundException;
+import com.example.assistant.source.embedding.EmbeddingProviderException;
 import com.example.assistant.source.embedding.SemanticRetrievalUnavailableException;
 import com.example.assistant.source.ingestion.IngestionFailureException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -187,6 +189,20 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(FeedbackAnswerNotFoundException.class)
+    public ResponseEntity<ApiError> handleFeedbackAnswerNotFound(
+            FeedbackAnswerNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "FEEDBACK_TARGET_NOT_FOUND",
+                "The referenced answer is not available for feedback",
+                Map.of(),
+                request
+        );
+    }
+
     @ExceptionHandler(InvalidSourceTransitionException.class)
     public ResponseEntity<ApiError> handleInvalidSourceTransition(
             InvalidSourceTransitionException exception,
@@ -254,6 +270,21 @@ public class GlobalExceptionHandler {
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "SEMANTIC_RETRIEVAL_UNAVAILABLE",
                 "Semantic retrieval is not configured for this service",
+                Map.of(),
+                request
+        );
+    }
+
+    @ExceptionHandler(EmbeddingProviderException.class)
+    public ResponseEntity<ApiError> handleEmbeddingProviderFailure(
+            EmbeddingProviderException exception,
+            HttpServletRequest request
+    ) {
+        logger.warn("Embedding provider request failed ({})", exception.failureType());
+        return buildResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "EMBEDDING_PROVIDER_UNAVAILABLE",
+                "Semantic retrieval is temporarily unavailable",
                 Map.of(),
                 request
         );

@@ -65,6 +65,27 @@ class SourceDocumentPersistenceIntegrationTest {
     }
 
     @Test
+    void recordsAdministrativeOperationWithActorAndSafeMetadata() {
+        var source = sourceService.create(sourceRequest(), ACTOR);
+        var version = sourceService.createVersion(source.id(), versionRequest("audit target"), ACTOR);
+
+        sourceService.recordAdministrativeOperation(
+                source.id(), version.id(), "EMBEDDING_RETRY", "4", ACTOR
+        );
+
+        assertThat(jdbcTemplate.queryForMap("""
+                SELECT event_type, actor_subject, source_version_id, reason_code, new_value, occurred_at
+                FROM source_audit_events
+                WHERE source_document_id = ? AND event_type = 'ADMIN_OPERATION'
+                """, source.id()))
+                .containsEntry("event_type", "ADMIN_OPERATION")
+                .containsEntry("actor_subject", ACTOR)
+                .containsEntry("source_version_id", version.id())
+                .containsEntry("reason_code", "EMBEDDING_RETRY")
+                .containsEntry("new_value", "4");
+    }
+
+    @Test
     void assignsMonotonicVersionNumbersAndRejectsDuplicateContent() {
         var source = sourceService.create(sourceRequest(), ACTOR);
         var first = sourceService.createVersion(source.id(), versionRequest("official text one"), ACTOR);
@@ -189,6 +210,23 @@ class SourceDocumentPersistenceIntegrationTest {
         assertThat(page.content()).extracting("id").contains(source.id());
         assertThat(page.size()).isEqualTo(1);
         assertThat(wrongJurisdiction.content()).isEmpty();
+    }
+
+    @Test
+    void adminListingsIncludeSuspendedSourcesAndVersionsAwaitingReview() {
+        var source = sourceService.create(sourceRequest(), ACTOR);
+        var draft = sourceService.createVersion(source.id(), versionRequest("pending review content"), ACTOR);
+
+        assertThat(sourceService.listAdmin(0, 100).content())
+                .extracting("id")
+                .contains(source.id());
+        assertThat(sourceService.listAdminVersions(source.id()))
+                .extracting("status")
+                .containsExactly(SourceVersionStatus.READY_FOR_REVIEW);
+        assertThat(sourceService.listPublic(null, null, 0, 100).content())
+                .extracting("id")
+                .doesNotContain(source.id());
+        assertThat(draft.id()).isNotNull();
     }
 
     @Test

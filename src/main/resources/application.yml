@@ -39,10 +39,21 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,metrics
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+logging:
+  pattern:
+    level: "%5p requestId=%X{requestId:-}"
 
 app:
   embedding:
@@ -51,6 +62,7 @@ app:
     dimensions: ${APP_EMBEDDING_DIMENSIONS:768}
     default-top-k: 5
     minimum-similarity: 0.35
+    provider-timeout-millis: ${APP_EMBEDDING_TIMEOUT_MILLIS:10000}
   rag:
     max-results: 4
     minimum-relevance: 0.3
@@ -64,3 +76,7 @@ app:
     chunk-size: 1200
     chunk-overlap: 150
     max-pdf-pages: 500
+  privacy:
+    answer-content-retention-days: ${APP_ANSWER_CONTENT_RETENTION_DAYS:30}
+    feedback-retention-days: ${APP_FEEDBACK_RETENTION_DAYS:365}
+    cleanup-cron: ${APP_PRIVACY_CLEANUP_CRON:0 0 2 * * *}
